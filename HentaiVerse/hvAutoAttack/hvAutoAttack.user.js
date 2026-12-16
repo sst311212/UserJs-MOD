@@ -6,10 +6,12 @@
 // @description  HV auto attack script, for the first user, should configure before use it.
 // @description:zh-CN HV自动打怪脚本，初次使用，请先设置好选项，请确认字体设置正常
 // @description:zh-TW HV自動打怪腳本，初次使用，請先設置好選項，請確認字體設置正常
-// @version      2.91.278
+// @version      2.91.278.1
 // @author       dodying
 // @namespace    https://github.com/dodying/
 // @supportURL   https://github.com/dodying/UserJs/issues
+// @updateURL    https://raw.githubusercontent.com/sst311212/UserJs-MOD/master/HentaiVerse/hvAutoAttack/hvAutoAttack.user.js
+// @downloadURL  https://raw.githubusercontent.com/sst311212/UserJs-MOD/master/HentaiVerse/hvAutoAttack/hvAutoAttack.user.js
 // @icon         https://github.com/dodying/UserJs/raw/master/Logo.png
 // @include      http*://hentaiverse.org/*
 // @include      http*://alt.hentaiverse.org/*
@@ -956,7 +958,7 @@
         case forIsekaiEncounter: return;
         case onRiddle(): return;
         case onBattle(): return;
-        default: setTimeout(goto, 5 * _1m);
+        default: return;//setTimeout(goto, 5 * _1m);
       }
     }
 
@@ -1216,7 +1218,7 @@
       let time, timeDiv;
       while (time === undefined || time > answerTime) {
         if ((timeDiv = gE('#riddlecounter>div>div', 'all')).length === 0) {
-          await sleep(_1s);
+          await sleep(100);
           continue;
         }
         time = undefined;
@@ -1224,15 +1226,14 @@
           time = (t.style.backgroundPosition.match(/(\d+)px$/)[1] / 12).toString() + (time ?? '');
         }
         time *= 1;
-        document.title = time;
-        await sleep(_1s);
+        document.title = `小馬答題倒計時：${time}`;
+        await sleep(100);
       }
-      for (let ans of gE('#riddler1>*', 'all')) {
-        if (!ans.children[0].children[0].checked) continue;
+      if (gE('#riddler1 input', 'all').values().some(ans => ans.checked)) {
         gE('#riddlesubmit').click();
         return;
       }
-      if (!option.riddleAnswerChoose) return;
+      // if (!option.riddleAnswerChoose) return;
       // if no answer selected
       const answers = ['aj', 'fs', 'pp', 'ra', 'rd', 'ts'].sort(Math.random);
       const answer = `riddlesubmit=Submit+Answer` + answers.slice(0, Math.max(0, Math.min(6, option.riddleAnswerChoose))).map(ans => `&riddleanswer[]=${ans}`).join('');
@@ -1975,7 +1976,7 @@
       const backups = getValue('backup', true) || {};
       if (!(code in backups) || isBackupCodeEmpty(code)) return;
       setValue('option', backups[code]);
-      goto();
+      //goto();
     };
 
     function isBackupCodeEmpty(code) {
@@ -3697,7 +3698,7 @@
           const box = gE('#hvAATab-Alarm').appendChild(cE('div'));
           box.innerHTML = this.value;
           const audio = box.appendChild(cE('audio'));
-          audio.controls = true;
+          audio.controls = false;
           audio.src = this.value;
           playAudio(audio);
         };
@@ -3769,7 +3770,7 @@
           }
           if (UI.confirm('是否重置', '是否重置', 'Whether to reset')) {
             setValue('option', optionImport);
-            goto();
+            //goto();
           }
         };
         function alertDiffs(...lang) {
@@ -3816,14 +3817,14 @@
           // 更改设置后实时刷新竞技场数据
           const arenaNew = _option.idleArenaValue;
           if (arenaNew === arenaPrev) {
-            goto();
+            //goto();
             return;
           }
           if (_option.idleArena && _option.idleArenaValue) {
             const arena = getValue('arena', true)??{};
             arena.isOptionUpdated = undefined;
             setValue('arena', arena);
-            goto();
+            //goto();
           }
         };
         gE('.hvAACancel', optionBox).onclick = function () {
@@ -4444,7 +4445,7 @@
       if (!audio) {
         audio = gE('body').appendChild(cE('audio'));
         audio.id = `hvAAAlert-${e}`;
-        audio.controls = true;
+        audio.controls = false;
       }
       if (!audio.src || audio.readyState <= 2 || (testSrc && audio.src !== testSrc)) {
         audio.src = testSrc ?? option.audio?.[e] ?? `https://github.com/dodying/UserJs/raw/master/HentaiVerse/hvAutoAttack/${e}${fileType}`;
@@ -6650,15 +6651,15 @@
       const remainDelay = prevActionTime + option.delay - time(0);
       if (remainDelay > 0) await sleep(remainDelay, true);
 
-      order.find(task => {
-        realtime.task = task.name ?? 0;
-        realtime.subAction = task.subAction ?? 0;
-        if (!task.action()) return;
-        setIfChanged('battle', battle);
-        onStepInDone();
-        delete flags.battle;
-        return true;
-      });
+      // order.find(task => {
+      //   realtime.task = task.name ?? 0;
+      //   realtime.subAction = task.subAction ?? 0;
+      //   if (!task.action()) return;
+      //   setIfChanged('battle', battle);
+      //   onStepInDone();
+      //   delete flags.battle;
+      //   return true;
+      // });
       delete flags.battle;
     }
   }
