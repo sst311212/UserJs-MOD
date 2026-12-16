@@ -6,10 +6,12 @@
 // @description  HV auto attack script, for the first user, should configure before use it.
 // @description:zh-CN HV自动打怪脚本，初次使用，请先设置好选项，请确认字体设置正常
 // @description:zh-TW HV自動打怪腳本，初次使用，請先設置好選項，請確認字體設置正常
-// @version      2.91.278
+// @version      2.91.278.11
 // @author       dodying
 // @namespace    https://github.com/dodying/
 // @supportURL   https://github.com/dodying/UserJs/issues
+// @updateURL    https://raw.githubusercontent.com/sst311212/UserJs-MOD/master/HentaiVerse/hvAutoAttack/hvAutoAttack.user.js
+// @downloadURL  https://raw.githubusercontent.com/sst311212/UserJs-MOD/master/HentaiVerse/hvAutoAttack/hvAutoAttack.user.js
 // @icon         https://github.com/dodying/UserJs/raw/master/Logo.png
 // @include      http*://hentaiverse.org/*
 // @include      http*://alt.hentaiverse.org/*
@@ -28,6 +30,7 @@
 // @grant        GM_getValue
 // @grant        GM_notification
 // @grant        GM_xmlhttpRequest
+// @grant        GM_registerMenuCommand
 // @grant        unsafeWindow
 // @run-at       document-end
 // ==/UserScript==
@@ -956,7 +959,7 @@
         case forIsekaiEncounter: return;
         case onRiddle(): return;
         case onBattle(): return;
-        default: setTimeout(goto, 5 * _1m);
+        default: return;//setTimeout(goto, 5 * _1m);
       }
     }
 
@@ -1213,25 +1216,119 @@
       setAlarm('Riddle');
       const option = g.option;
       const answerTime = option.riddleAnswerTime;
+      const riddleEncounter = (s, d) => {
+        try {
+          let rJson = getLocal('riddler', true);
+          if (rJson === undefined) {
+            rJson = Array();
+          } else {
+            rJson = Array.from(JSONParse(rJson));
+          }
+          rJson.unshift({
+            time: Date.now(),
+            status: s,
+            image: `data:image/jpeg;base64,${d}`
+          });
+          setLocal('riddler', rJson, true);
+        }
+        catch {}
+      };
       let time, timeDiv;
+      let riddle_answer;
+      let riddle_image_b64;
+      let bIsHookSubmit = false;
       while (time === undefined || time > answerTime) {
         if ((timeDiv = gE('#riddlecounter>div>div', 'all')).length === 0) {
-          await sleep(_1s);
+          await sleep(100);
           continue;
+        }
+        if (!bIsHookSubmit) {
+          bIsHookSubmit = true;
+          gE('#riddlesubmit').addEventListener('click', (e) => {
+            if (e.isTrusted) {
+              riddleEncounter('✅玩家成功答題', riddle_image_b64);
+            } else if (riddle_answer) {
+              riddleEncounter('☑️ＡＩ猜測答題', riddle_image_b64);
+            } else {
+              riddleEncounter('⚠️倒數成功答題', riddle_image_b64);
+            }
+          });
+          let imgElem = gE('#riddleimage img');
+          if (imgElem) {
+            fetch(imgElem.src, {
+              cache: 'only-if-cached',
+              mode: 'same-origin',
+            })
+            .then(async resp => {
+              riddle_image_b64 = (await resp.clone().bytes()).toBase64();
+              console.log('小馬圖片', riddle_image_b64);
+
+              let formData = new FormData();
+              let imgBlob = await resp.clone().blob();
+              formData.append('file', imgBlob, 'riddlemaster.jpg');
+              formData.append('cls_tta_mode', 'adaptive');
+
+              let sJ = getLocal('autoAnswer', true);
+              if (sJ) {
+                let pJ = JSONParse(sJ);
+                return fetch(pJ.srv, {
+                  body: formData,
+                  method: 'POST',
+                  headers: {
+                    'Authorization': `Bearer ${pJ.jwt}`
+                  }
+                });
+              } else {
+                throw new Error('Cannot found hvAA-autoAnswer in localStorage.');
+              }
+            })
+            .then(resp => resp.json())
+            .then(json => {
+              if (json && json.confirmed_ponies) {
+                riddle_answer = json.confirmed_ponies;
+                console.log('小馬答案', riddle_answer);
+
+                const click_answer = (ans) => {
+                  const answer_map = {
+                    'applejack': 'aj',
+                    'fluttershy': 'fs',
+                    'pinkie': 'pp',
+                    'rarity': 'ra',
+                    'rainbow': 'rd',
+                    'twilight': 'ts',
+                  };
+                  let s_ans = answer_map[ans];
+                  gE(`#riddler1 input[value=${s_ans}]`).click();
+                };
+
+                if (riddle_answer) {
+                  try {
+                    for (let ans of riddle_answer) {
+                      click_answer(ans);
+                    }
+                  } catch {}
+                }
+              } else {
+                throw new Error('Cannot get valid asnwer from server.');
+              }
+            })
+            .catch(err => console.error(err));
+          }
         }
         time = undefined;
         for (let t of timeDiv) {
           time = (t.style.backgroundPosition.match(/(\d+)px$/)[1] / 12).toString() + (time ?? '');
         }
         time *= 1;
-        document.title = time;
-        await sleep(_1s);
+        document.title = `小馬答題倒計時：${time}`;
+        await sleep(100);
       }
-      for (let ans of gE('#riddler1>*', 'all')) {
-        if (!ans.children[0].children[0].checked) continue;
+      let checkElem = gE('#riddler1 input', 'all');
+      if (checkElem.values().some(ans => ans.checked)) {
         gE('#riddlesubmit').click();
         return;
       }
+      riddleEncounter('❌倒數遺漏答題', riddle_image_b64);
       if (!option.riddleAnswerChoose) return;
       // if no answer selected
       const answers = ['aj', 'fs', 'pp', 'ra', 'rd', 'ts'].sort(Math.random);
@@ -1975,7 +2072,7 @@
       const backups = getValue('backup', true) || {};
       if (!(code in backups) || isBackupCodeEmpty(code)) return;
       setValue('option', backups[code]);
-      goto();
+      //goto();
     };
 
     function isBackupCodeEmpty(code) {
@@ -3697,7 +3794,7 @@
           const box = gE('#hvAATab-Alarm').appendChild(cE('div'));
           box.innerHTML = this.value;
           const audio = box.appendChild(cE('audio'));
-          audio.controls = true;
+          audio.controls = false;
           audio.src = this.value;
           playAudio(audio);
         };
@@ -3769,7 +3866,7 @@
           }
           if (UI.confirm('是否重置', '是否重置', 'Whether to reset')) {
             setValue('option', optionImport);
-            goto();
+            //goto();
           }
         };
         function alertDiffs(...lang) {
@@ -3816,14 +3913,14 @@
           // 更改设置后实时刷新竞技场数据
           const arenaNew = _option.idleArenaValue;
           if (arenaNew === arenaPrev) {
-            goto();
+            //goto();
             return;
           }
           if (_option.idleArena && _option.idleArenaValue) {
             const arena = getValue('arena', true)??{};
             arena.isOptionUpdated = undefined;
             setValue('arena', arena);
-            goto();
+            //goto();
           }
         };
         gE('.hvAACancel', optionBox).onclick = function () {
@@ -4423,9 +4520,11 @@
         (async ()=> {
           let focused;
           await until(()=> {
+            let rd_form = gE('#riddleform');
+            if (rd_form === undefined) return false;
             if (!focused && document.hasFocus()) {
               focused = true;
-              document.addEventListener('mousemove', () => {
+              rd_form?.addEventListener('mousemove', () => {
                 audio.pause();
                 audio.loop = false;
               }, true);
@@ -4444,7 +4543,7 @@
       if (!audio) {
         audio = gE('body').appendChild(cE('audio'));
         audio.id = `hvAAAlert-${e}`;
-        audio.controls = true;
+        audio.controls = false;
       }
       if (!audio.src || audio.readyState <= 2 || (testSrc && audio.src !== testSrc)) {
         audio.src = testSrc ?? option.audio?.[e] ?? `https://github.com/dodying/UserJs/raw/master/HentaiVerse/hvAutoAttack/${e}${fileType}`;
@@ -6650,15 +6749,15 @@
       const remainDelay = prevActionTime + option.delay - time(0);
       if (remainDelay > 0) await sleep(remainDelay, true);
 
-      order.find(task => {
-        realtime.task = task.name ?? 0;
-        realtime.subAction = task.subAction ?? 0;
-        if (!task.action()) return;
-        setIfChanged('battle', battle);
-        onStepInDone();
-        delete flags.battle;
-        return true;
-      });
+      // order.find(task => {
+      //   realtime.task = task.name ?? 0;
+      //   realtime.subAction = task.subAction ?? 0;
+      //   if (!task.action()) return;
+      //   setIfChanged('battle', battle);
+      //   onStepInDone();
+      //   delete flags.battle;
+      //   return true;
+      // });
       delete flags.battle;
     }
   }
